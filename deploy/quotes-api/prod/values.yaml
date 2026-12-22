@@ -1,0 +1,17 @@
+autoscaling:
+  enabled: true
+  minReplicas: 3
+  maxReplicas: 12
+resources:
+  requests:
+    cpu: 250m
+    memory: 192Mi
+  limits:
+    memory: 384Mi
+ingress:
+  enabled: true
+  className: nginx
+  host: quotes.example.com
+  tlsSecretName: quotes-api-tls
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt

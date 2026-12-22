@@ -1,0 +1,4 @@
+# With "require review from code owners" on, these lines are the production gate.
+/deploy/quotes-api/prod/  @kazenabor10-source
+/charts/                  @kazenabor10-source
+/argocd/                  @kazenabor10-source

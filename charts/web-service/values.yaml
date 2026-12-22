@@ -1,0 +1,58 @@
+# Defaults are safe for production. Environments override only what differs.
+
+image:
+  repository: ""
+  # Always a digest. A tag can be moved after it was tested.
+  digest: ""
+
+# Commit the image was built from. Written by the release workflow.
+revision: ""
+
+port: 8080
+env: {}
+
+replicas: 2
+
+autoscaling:
+  enabled: false
+  minReplicas: 2
+  maxReplicas: 6
+  targetCPUPercent: 70
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 128Mi
+  limits:
+    # No CPU limit: throttling adds latency, and requests already share CPU fairly.
+    memory: 256Mi
+
+probes:
+  livenessPath: /healthz
+  readinessPath: /readyz
+
+# Time for load balancers to stop sending traffic before the process gets SIGTERM.
+drainSeconds: 10
+terminationGracePeriodSeconds: 45
+
+ingress:
+  enabled: false
+  className: ""
+  host: ""
+  tlsSecretName: ""
+  annotations: {}
+
+networkPolicy:
+  # Namespaces that may call the service.
+  allowFromNamespaces: [ingress-nginx, monitoring]
+  # Extra egress rules. DNS is always allowed; everything else is denied.
+  extraEgress: []
+
+slo:
+  enabled: true
+  # Percent of requests without a 5xx, over 30 days.
+  availability: 99.9
+  # Percent of requests faster than latencySeconds. That value must be a histogram bucket.
+  latencyTarget: 99
+  latencySeconds: "0.3"
+  runbookBaseUrl: https://github.com/kazenabor10-source/gitops-delivery/blob/main/docs/runbooks

@@ -1,0 +1,80 @@
+{
+  "$schema": "https://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["image", "resources"],
+  "properties": {
+    "global": {"type": "object"},
+    "image": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["repository", "digest"],
+      "properties": {
+        "repository": {"type": "string", "pattern": "^[a-z0-9][a-z0-9._/:-]+$"},
+        "digest": {"type": "string", "pattern": "^sha256:[a-f0-9]{64}$"}
+      }
+    },
+    "revision": {"type": "string"},
+    "port": {"type": "integer", "minimum": 1024, "maximum": 65535},
+    "env": {"type": "object", "additionalProperties": {"type": "string"}},
+    "replicas": {"type": "integer", "minimum": 1},
+    "autoscaling": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {"type": "boolean"},
+        "minReplicas": {"type": "integer", "minimum": 2},
+        "maxReplicas": {"type": "integer", "minimum": 2},
+        "targetCPUPercent": {"type": "integer", "minimum": 10, "maximum": 95}
+      }
+    },
+    "resources": {
+      "type": "object",
+      "required": ["requests", "limits"],
+      "properties": {
+        "requests": {"type": "object", "required": ["cpu", "memory"]},
+        "limits": {"type": "object", "required": ["memory"]}
+      }
+    },
+    "probes": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "livenessPath": {"type": "string", "pattern": "^/"},
+        "readinessPath": {"type": "string", "pattern": "^/"}
+      }
+    },
+    "drainSeconds": {"type": "integer", "minimum": 1},
+    "terminationGracePeriodSeconds": {"type": "integer", "minimum": 10},
+    "ingress": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {"type": "boolean"},
+        "className": {"type": "string"},
+        "host": {"type": "string"},
+        "tlsSecretName": {"type": "string"},
+        "annotations": {"type": "object"}
+      }
+    },
+    "networkPolicy": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "allowFromNamespaces": {"type": "array", "items": {"type": "string"}},
+        "extraEgress": {"type": "array"}
+      }
+    },
+    "slo": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {"type": "boolean"},
+        "availability": {"type": "number", "exclusiveMinimum": 90, "exclusiveMaximum": 100},
+        "latencyTarget": {"type": "number", "exclusiveMinimum": 50, "exclusiveMaximum": 100},
+        "latencySeconds": {"type": "string"},
+        "runbookBaseUrl": {"type": "string"}
+      }
+    }
+  }
+}

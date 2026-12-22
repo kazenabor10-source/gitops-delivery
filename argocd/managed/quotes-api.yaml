@@ -1,0 +1,54 @@
+# One application per environment. The three environments share a cluster to keep the example
+# small. For separate clusters, register them in Argo CD and add a server to each element.
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: quotes-api
+  namespace: argocd
+spec:
+  goTemplate: true
+  goTemplateOptions: ["missingkey=error"]
+  generators:
+    - list:
+        elements:
+          - env: dev
+          - env: staging
+          - env: prod
+  template:
+    metadata:
+      name: quotes-api-{{ .env }}
+      # Deleting the application also deletes what it deployed.
+      finalizers: [resources-finalizer.argocd.argoproj.io]
+    spec:
+      project: quotes
+      source:
+        repoURL: https://github.com/kazenabor10-source/gitops-delivery
+        targetRevision: main
+        path: charts/web-service
+        helm:
+          releaseName: quotes-api
+          # A leading slash means the root of this repository.
+          valueFiles:
+            - /deploy/quotes-api/common.yaml
+            - /deploy/quotes-api/{{ .env }}/values.yaml
+            - /deploy/quotes-api/{{ .env }}/release.yaml
+      destination:
+        server: https://kubernetes.default.svc
+        namespace: quotes-{{ .env }}
+      syncPolicy:
+        # The gate is the pull request, so a merge is always deployed, in prod as well.
+        automated:
+          prune: true
+          selfHeal: true
+        syncOptions:
+          - CreateNamespace=true
+          - ServerSideApply=true
+        managedNamespaceMetadata:
+          labels:
+            pod-security.kubernetes.io/enforce: restricted
+        retry:
+          limit: 3
+          backoff:
+            duration: 10s
+            factor: 2
+            maxDuration: 2m

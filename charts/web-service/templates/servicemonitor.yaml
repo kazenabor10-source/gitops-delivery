@@ -1,0 +1,16 @@
+{{- if .Values.slo.enabled }}
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: {{ include "web-service.name" . }}
+  labels:
+    {{- include "web-service.labels" . | nindent 4 }}
+spec:
+  selector:
+    matchLabels:
+      {{- include "web-service.selector" . | nindent 6 }}
+  endpoints:
+    - port: http
+      path: /metrics
+      interval: 15s
+{{- end }}

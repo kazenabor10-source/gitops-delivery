@@ -1,0 +1,55 @@
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+env:
+  KUBECONFORM_VERSION: 0.8.0
+  PROMETHEUS_VERSION: 3.17.0
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+        with:
+          version: v4.3.3
+      - name: Install kubeconform and promtool
+        run: |
+          mkdir -p "$HOME/bin"
+          curl -sSfL "https://github.com/yannh/kubeconform/releases/download/v${KUBECONFORM_VERSION}/kubeconform-linux-amd64.tar.gz" \
+            | tar xz -C "$HOME/bin" kubeconform
+          curl -sSfL "https://github.com/prometheus/prometheus/releases/download/v${PROMETHEUS_VERSION}/prometheus-${PROMETHEUS_VERSION}.linux-amd64.tar.gz" \
+            | tar xz -C "$HOME/bin" --strip-components=1 "prometheus-${PROMETHEUS_VERSION}.linux-amd64/promtool"
+          echo "$HOME/bin" >> "$GITHUB_PATH"
+      - run: pip install pyyaml -r services/quotes-api/requirements.in pytest httpx ruff mypy
+      - run: helm lint charts/web-service -f deploy/quotes-api/common.yaml -f deploy/quotes-api/prod/values.yaml -f deploy/quotes-api/prod/release.yaml
+      - run: make check
+
+  image:
+    # Proves that the Dockerfile builds, without publishing anything.
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: services/quotes-api
+          load: true
+          tags: quotes-api:ci
+      - name: Smoke test with the production restrictions
+        run: |
+          docker run -d --name app --read-only --cap-drop ALL --tmpfs /tmp -p 8080:8080 quotes-api:ci
+          curl -sSf --retry 10 --retry-delay 1 --retry-all-errors http://localhost:8080/healthz
+          docker logs app

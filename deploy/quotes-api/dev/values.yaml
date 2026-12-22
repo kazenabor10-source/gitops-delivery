@@ -1,0 +1,4 @@
+# Cheapest useful setup.
+replicas: 1
+slo:
+  enabled: false

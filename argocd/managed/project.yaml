@@ -1,0 +1,25 @@
+# Limits what these applications can touch, whatever ends up in git.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: quotes
+  namespace: argocd
+spec:
+  description: Quotes service in all environments
+  sourceRepos:
+    - https://github.com/kazenabor10-source/gitops-delivery
+  destinations:
+    - server: https://kubernetes.default.svc
+      namespace: quotes-dev
+    - server: https://kubernetes.default.svc
+      namespace: quotes-staging
+    - server: https://kubernetes.default.svc
+      namespace: quotes-prod
+  clusterResourceWhitelist:
+    - group: ""
+      kind: Namespace
+  namespaceResourceBlacklist:
+    - group: ""
+      kind: ResourceQuota
+    - group: rbac.authorization.k8s.io
+      kind: "*"

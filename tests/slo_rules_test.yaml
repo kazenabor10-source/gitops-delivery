@@ -1,0 +1,132 @@
+# Unit tests for the alerts, run by promtool against the rendered chart.
+rule_files: [rendered/slo-rules.yaml]
+evaluation_interval: 1m
+
+tests:
+  - name: 2% errors is a burn rate of 20, so it pages
+    interval: 1m
+    input_series:
+      - series: 'http_requests_total{job="quotes-api", namespace="quotes-prod", status="200"}'
+        values: 0+98x120
+      - series: 'http_requests_total{job="quotes-api", namespace="quotes-prod", status="500"}'
+        values: 0+2x120
+      - series: up{job="quotes-api", namespace="quotes-prod"}
+        values: 1x120
+    alert_rule_test:
+      - eval_time: 70m
+        alertname: ErrorBudgetFastBurn
+        exp_alerts:
+          - exp_labels:
+              job: quotes-api
+              namespace: quotes-prod
+              severity: page
+              slo: availability
+            exp_annotations:
+              summary: quotes-api is burning its availability budget fast
+              description: 2% of requests missed the availability target in the last hour.
+              runbook_url: https://github.com/kazenabor10-source/gitops-delivery/blob/main/docs/runbooks/error-budget-burn.md
+
+  - name: 0.05% errors is inside the budget, so nothing fires
+    interval: 1m
+    input_series:
+      - series: 'http_requests_total{job="quotes-api", namespace="quotes-prod", status="200"}'
+        values: 0+9995x420
+      - series: 'http_requests_total{job="quotes-api", namespace="quotes-prod", status="500"}'
+        values: 0+5x420
+    alert_rule_test:
+      - eval_time: 400m
+        alertname: ErrorBudgetFastBurn
+      - eval_time: 400m
+        alertname: ErrorBudgetSlowBurn
+
+  - name: 1% errors is a burn rate of 10, so it opens a ticket but does not page
+    interval: 1m
+    input_series:
+      - series: 'http_requests_total{job="quotes-api", namespace="quotes-prod", status="200"}'
+        values: 0+99x420
+      - series: 'http_requests_total{job="quotes-api", namespace="quotes-prod", status="500"}'
+        values: 0+1x420
+    alert_rule_test:
+      - eval_time: 400m
+        alertname: ErrorBudgetFastBurn
+      - eval_time: 400m
+        alertname: ErrorBudgetSlowBurn
+        exp_alerts:
+          - exp_labels:
+              job: quotes-api
+              namespace: quotes-prod
+              severity: ticket
+              slo: availability
+            exp_annotations:
+              summary: quotes-api is steadily burning its availability budget
+              description: 1% of requests missed the availability target in the last six hours.
+              runbook_url: https://github.com/kazenabor10-source/gitops-delivery/blob/main/docs/runbooks/error-budget-burn.md
+
+  - name: the page clears within minutes of recovery, although the last hour still looks bad
+    interval: 1m
+    input_series:
+      - series: 'http_requests_total{job="quotes-api", namespace="quotes-prod", status="200"}'
+        values: 0+90x60 5400+100x30
+      - series: 'http_requests_total{job="quotes-api", namespace="quotes-prod", status="500"}'
+        values: 0+10x60 600+0x30
+    promql_expr_test:
+      - expr: slo:errors:ratio_rate1h{slo="availability"} > bool 0.0144
+        eval_time: 70m
+        exp_samples:
+          - labels: '{job="quotes-api", namespace="quotes-prod", slo="availability"}'
+            value: 1
+    alert_rule_test:
+      - eval_time: 55m
+        alertname: ErrorBudgetFastBurn
+        exp_alerts:
+          - exp_labels:
+              job: quotes-api
+              namespace: quotes-prod
+              severity: page
+              slo: availability
+            exp_annotations:
+              summary: quotes-api is burning its availability budget fast
+              description: 10% of requests missed the availability target in the last hour.
+              runbook_url: https://github.com/kazenabor10-source/gitops-delivery/blob/main/docs/runbooks/error-budget-burn.md
+      - eval_time: 70m
+        alertname: ErrorBudgetFastBurn
+
+  - name: slow requests burn the latency budget even when none fails
+    interval: 1m
+    input_series:
+      - series: 'http_request_duration_seconds_bucket{job="quotes-api", namespace="quotes-prod", le="0.3"}'
+        values: 0+75x120
+      - series: 'http_request_duration_seconds_count{job="quotes-api", namespace="quotes-prod"}'
+        values: 0+100x120
+    alert_rule_test:
+      - eval_time: 70m
+        alertname: ErrorBudgetFastBurn
+        exp_alerts:
+          - exp_labels:
+              job: quotes-api
+              namespace: quotes-prod
+              severity: page
+              slo: latency
+            exp_annotations:
+              summary: quotes-api is burning its latency budget fast
+              description: 25% of requests missed the latency target in the last hour.
+              runbook_url: https://github.com/kazenabor10-source/gitops-delivery/blob/main/docs/runbooks/error-budget-burn.md
+
+  - name: a service with no reachable pods pages
+    interval: 1m
+    input_series:
+      - series: up{job="quotes-api", namespace="quotes-prod"}
+        values: 1x10 0x20
+    alert_rule_test:
+      - eval_time: 9m
+        alertname: ServiceMetricsMissing
+      - eval_time: 20m
+        alertname: ServiceMetricsMissing
+        exp_alerts:
+          - exp_labels:
+              job: quotes-api
+              namespace: quotes-prod
+              severity: page
+            exp_annotations:
+              summary: Prometheus cannot scrape any quotes-api pod
+              runbook_url: https://github.com/kazenabor10-source/gitops-delivery/blob/main/docs/runbooks/service-metrics-missing.md

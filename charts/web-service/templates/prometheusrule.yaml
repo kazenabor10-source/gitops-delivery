@@ -1,0 +1,80 @@
+{{- if .Values.slo.enabled }}
+{{- $name := include "web-service.name" . }}
+{{- $series := printf "job=%q, namespace=%q" $name .Release.Namespace }}
+{{- $slo := .Values.slo }}
+# Multi-window burn-rate alerts. A burn rate of 1 uses the 30-day error budget in exactly 30 days.
+# The long window proves the problem is real; the short one clears the alert soon after recovery.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: {{ $name }}-slo
+  labels:
+    {{- include "web-service.labels" . | nindent 4 }}
+spec:
+  groups:
+    - name: {{ $name }}-slo-ratios
+      interval: 30s
+      rules:
+        {{- range $window := list "5m" "30m" "1h" "6h" }}
+        - record: slo:errors:ratio_rate{{ $window }}
+          labels:
+            slo: availability
+          expr: |
+            sum by (job, namespace) (rate(http_requests_total{ {{- $series }}, status=~"5.."}[{{ $window }}]))
+            /
+            sum by (job, namespace) (rate(http_requests_total{ {{- $series -}} }[{{ $window }}]))
+        - record: slo:errors:ratio_rate{{ $window }}
+          labels:
+            slo: latency
+          expr: |
+            1 - (
+              sum by (job, namespace) (rate(http_request_duration_seconds_bucket{ {{- $series }}, le={{ $slo.latencySeconds | quote }}}[{{ $window }}]))
+              /
+              sum by (job, namespace) (rate(http_request_duration_seconds_count{ {{- $series -}} }[{{ $window }}]))
+            )
+        {{- end }}
+    - name: {{ $name }}-slo-alerts
+      rules:
+        {{- range $kind, $target := dict "availability" $slo.availability "latency" $slo.latencyTarget }}
+        - alert: ErrorBudgetFastBurn
+          # 14.4 times the budget rate uses 2% of a month's budget in one hour.
+          expr: |
+            slo:errors:ratio_rate1h{ {{- $series }}, slo="{{ $kind }}"} > 14.4 * (1 - {{ $target }} / 100)
+            and
+            slo:errors:ratio_rate5m{ {{- $series }}, slo="{{ $kind }}"} > 14.4 * (1 - {{ $target }} / 100)
+          for: 2m
+          labels:
+            severity: page
+            slo: {{ $kind }}
+          annotations:
+            summary: {{ $name }} is burning its {{ $kind }} budget fast
+            description: '{{ "{{" }} $value | humanizePercentage {{ "}}" }} of requests missed the {{ $kind }} target in the last hour.'
+            runbook_url: {{ $slo.runbookBaseUrl }}/error-budget-burn.md
+        - alert: ErrorBudgetSlowBurn
+          # 6 times the budget rate uses 5% of a month's budget in six hours.
+          expr: |
+            slo:errors:ratio_rate6h{ {{- $series }}, slo="{{ $kind }}"} > 6 * (1 - {{ $target }} / 100)
+            and
+            slo:errors:ratio_rate30m{ {{- $series }}, slo="{{ $kind }}"} > 6 * (1 - {{ $target }} / 100)
+          for: 15m
+          labels:
+            severity: ticket
+            slo: {{ $kind }}
+          annotations:
+            summary: {{ $name }} is steadily burning its {{ $kind }} budget
+            description: '{{ "{{" }} $value | humanizePercentage {{ "}}" }} of requests missed the {{ $kind }} target in the last six hours.'
+            runbook_url: {{ $slo.runbookBaseUrl }}/error-budget-burn.md
+        {{- end }}
+        - alert: ServiceMetricsMissing
+          # Without this, a service that is completely down raises no SLO alert at all.
+          expr: absent(up{ {{- $series -}} } == 1)
+          for: 5m
+          labels:
+            severity: page
+            # absent() over an expression returns no labels, so name the service here.
+            job: {{ $name }}
+            namespace: {{ .Release.Namespace }}
+          annotations:
+            summary: Prometheus cannot scrape any {{ $name }} pod
+            runbook_url: {{ $slo.runbookBaseUrl }}/service-metrics-missing.md
+{{- end }}

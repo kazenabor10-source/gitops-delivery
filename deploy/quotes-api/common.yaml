@@ -1,0 +1,3 @@
+# Shared by every environment.
+image:
+  repository: ghcr.io/kazenabor10-source/quotes-api

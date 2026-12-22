@@ -1,0 +1,15 @@
+{{- if or .Values.autoscaling.enabled (gt (int .Values.replicas) 1) }}
+# maxUnavailable, not minAvailable, so the budget can never block a node drain completely.
+# Skipped for a single replica, where a budget protects nothing.
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ include "web-service.name" . }}
+  labels:
+    {{- include "web-service.labels" . | nindent 4 }}
+spec:
+  maxUnavailable: 1
+  selector:
+    matchLabels:
+      {{- include "web-service.selector" . | nindent 6 }}
+{{- end }}
