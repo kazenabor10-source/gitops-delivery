@@ -1,4 +1,4 @@
 # Written by scripts/release.py. Do not edit by hand.
 image:
-  digest: "sha256:0000000000000000000000000000000000000000000000000000000000000000"
-revision: "none"
+  digest: "sha256:bbc3d02ad8ad01a46783a06686ba18702e28e3fa6ab0b10be66cef71aeb3e1a7"
+revision: "25d20075e9f1633939706e0cd0352d061f8ec0ce"
